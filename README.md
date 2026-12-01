@@ -36,6 +36,16 @@ Think of it as a **virtual software company** where:
 
 > The workforce is deliberately pruned to **7 functional roles**. Non-functional roles (`architect`, `strategist`, `developer`, `devops`, `planner`, `security`) were removed in commit `8d2808f` — see [src/types/office.ts](src/types/office.ts).
 
+### 💡 What Makes TUYUL Orchestra Different?
+
+Unlike typical CLI or chat-only multi-agent orchestrators, TUYUL Orchestra is built for **real local IDE workflows**:
+
+- **Direct IDE Workspace Bridge (AGY MCP):** Via `backend/mcp_server.py` and `/api/tasks/execute-workspace`, prompts sent from Antigravity (AGY) chat are decomposed by the PM and applied directly to your active workspace on disk (protected by `backend/services/workspace.py` against path traversal and secret/env access), so live diffs appear immediately in your editor.
+- **Per-Role Multi-Model Routing + Persistent Telemetry:** Every role can run a different model via **9Router** (`:20128`) with real token/cost tracking stored in SQLite (`telemetry_events`) and strategy compression via `CavemanCompressor`.
+- **Dual Long-Term Knowledge Memory:** Beyond SQLite state, completed features (`docs/features/`) and bug postmortems (`docs/postmortems/`) are organized in project-scoped **Obsidian Vault** folders, with cross-project bug patterns dual-synced to a global `Knowledge Bug/` folder.
+- **Built-in Security & Git/CI-CD Lifecycle:** Includes a **Smart Sensitivity Gate** (`intern_safety.py`) that blocks `.env`/token leaks from public GitHub issues, **Strix** QA security scanning, isolated `intern/mission-<id>` branches, automated PR creation, and dashboard CI/CD check & merge controls.
+- **3D Visual Observability + Real-Time SSE:** Parallel execution is streamed live over Server-Sent Events (`/api/events/stream`) into both the Kanban board and the interactive Three.js 3D office.
+
 ---
 
 ## ✨ Key Features
