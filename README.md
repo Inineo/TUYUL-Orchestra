@@ -139,6 +139,30 @@ Think of it as a **virtual software company** where:
 
 ### Installation
 
+#### Option A: One-Command All-in-One Setup (Recommended)
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/Inineo/TUYUL-Orchestra.git
+   cd TUYUL-Orchestra
+   ```
+
+2. **Run the all-in-one setup wizard**
+   ```bash
+   npm run setup
+   # or
+   python scripts/setup.py
+   ```
+   This single command checks `node`/`npm`/`python`/`git`/`gh`, offers to install `9router` if missing, runs `npm install` and `pip install -r backend/requirements.txt`, registers the global `kibi-orchestra` CLI via `npm link`, generates `.env`, and creates your Obsidian Vault folders.
+
+3. **Launch from anywhere**
+   ```bash
+   kibi-orchestra
+   ```
+   Starts the backend (`http://localhost:8000`), frontend (`http://localhost:4310`), and opens the dashboard automatically.
+
+#### Option B: Manual Setup
+
 1. **Clone the repository**
 ```bash
 git clone https://github.com/Inineo/TUYUL-Orchestra.git
@@ -160,15 +184,9 @@ cd ..
 ```
 
 4. **Configure environment variables**
-
-   Run the interactive setup wizard (recommended — auto-detects Obsidian Vault, checks 9Router, and generates `.env`):
-   ```bash
-   python scripts/setup.py
-   ```
-   Or copy the template manually:
-   ```bash
-   cp .env.example .env
-   ```
+```bash
+cp .env.example .env
+```
 
 Edit `.env` and fill in your credentials (see `.env.example` for all options):
 ```env
@@ -225,6 +243,20 @@ Backend runs on http://localhost:8000
 ---
 
 ## 📖 Usage
+
+### CLI Commands (`kibi-orchestra`)
+
+After running `npm run setup` (or `npm link`), you can control the app from any terminal:
+
+| Command | Description |
+| :--- | :--- |
+| `kibi-orchestra` | Start backend (`:8000`) & frontend (`:4310`) and open browser |
+| `kibi-orchestra --no-open` | Start both servers without opening the browser |
+| `kibi-orchestra --port=4320` | Override the default frontend port (`4310`) |
+| `kibi-orchestra setup` | Run the interactive all-in-one setup wizard |
+| `kibi-orchestra setup --yes` | Non-interactive setup using detected/default values |
+| `kibi-orchestra setup --skip-install` | Configure `.env` & Obsidian only (skip npm/pip/9router install) |
+| `kibi-orchestra --help` | Show CLI usage help |
 
 ### Creating a Mission
 
