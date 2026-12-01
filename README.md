@@ -278,6 +278,11 @@ To send prompts directly from AGY chat to Kibi Orchestra PM and let Frontend/Bac
 
 Available MCP tools: `send_to_orchestra_pm`, `execute_orchestra_task`, `get_orchestra_workspace`.
 
+**How it works & compliance:**
+- **Role split:** AGY chat only acts as a lightweight MCP dispatcher (passing `workspace_path` and `active_file`), while Orchestra's PM, Frontend, and Backend agents perform the coding work through your own **9Router** gateway and write changes directly to disk so AGY's editor shows live diffs.
+- **Token & safety boundaries:** AGY uses minimal tokens (a single MCP tool call), Orchestra bounds workspace context (`limit=60` file paths, `8000` chars for `active_file`, `max_tokens=1500`), and `backend/services/workspace.py` blocks path traversal (`../`) as well as `.env`, `.git`, and credential/key files.
+- **Standard MCP integration:** Built strictly on the standard stdio Model Context Protocol (no auth or quota bypass); ensure any provider keys configured in `9Router` follow their respective Terms of Service.
+
 ### Creating a Mission
 
 1. Click the **"New Mission"** button in the command center
