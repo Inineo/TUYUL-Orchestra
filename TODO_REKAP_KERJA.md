@@ -112,8 +112,9 @@
 
 ## 🎯 3. Backlog Task Berikutnya yang Siap Dikerjakan
 
-- [ ] **Interactive Onboarding / Installation Setup Wizard**:
-  - Skrip instalasi interaktif awal (`python scripts/setup.py` / CLI wizard) untuk mendeteksi atau mengonfigurasi direktori Obsidian Vault user, setup API key gateway, dan otomatis membuat `.env`.
+- [x] **Interactive Onboarding / Installation Setup Wizard**:
+  - Skrip instalasi interaktif awal ([scripts/setup.py](file:///e:/Web/Kibi-Orchestra-V3/scripts/setup.py)) untuk mendeteksi/mengonfigurasi direktori Obsidian Vault user, cek koneksi & API key 9Router gateway, otomatis membuat/memperbarui `.env`, dan menyiapkan struktur folder Obsidian.
+  - Mendukung `--yes` (non-interaktif) dan `--check` (self-check tanpa mengubah `.env`).
 - [x] **Persistent Telemetry History**:
   - Event panggilan model disimpan di SQLite `telemetry_events` melalui `POST /api/telemetry/events`; index waktu dan model mendukung agregasi lintas sesi.
   - Dashboard [StatsPanel.tsx](file:///e:/Web/Kibi-Orchestra-V3/src/components/panels/StatsPanel.tsx) memuat tren 1j/24j/7h/30h dari `GET /api/telemetry/summary`, serta menyediakan purge dengan konfirmasi.

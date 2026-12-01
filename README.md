@@ -160,9 +160,15 @@ cd ..
 ```
 
 4. **Configure environment variables**
-```bash
-cp .env.example .env
-```
+
+   Run the interactive setup wizard (recommended — auto-detects Obsidian Vault, checks 9Router, and generates `.env`):
+   ```bash
+   python scripts/setup.py
+   ```
+   Or copy the template manually:
+   ```bash
+   cp .env.example .env
+   ```
 
 Edit `.env` and fill in your credentials (see `.env.example` for all options):
 ```env
