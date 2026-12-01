@@ -1,8 +1,16 @@
 import json
 import requests
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 from config import NINEROUTER_URL, NINEROUTER_API_KEY, DEFAULT_MODEL
 from services.caveman import CavemanCompressor
+from services.workspace import (
+    edit_workspace_file,
+    get_workspace,
+    list_workspace_files,
+    read_workspace_file,
+    write_workspace_file,
+)
 
 
 class WorkflowOrchestrator:
@@ -173,3 +181,111 @@ class WorkflowOrchestrator:
                 "feedback": "Hasil pekerjaan telah diperiksa dan disetujui oleh Product Manager.",
                 "revisionNotes": ""
             }
+
+    @staticmethod
+    def parse_file_operations(raw_response: str) -> Dict[str, Any]:
+        """Extract structured file operations JSON from an agent response."""
+        clean = raw_response.strip()
+        if "```json" in clean:
+            clean = clean.split("```json", 1)[1].split("```", 1)[0].strip()
+        elif "```" in clean:
+            clean = clean.split("```", 1)[1].split("```", 1)[0].strip()
+        parsed = json.loads(clean)
+        ops = parsed.get("operations", [])
+        return {
+            "summary": parsed.get("summary", ""),
+            "operations": ops if isinstance(ops, list) else [],
+        }
+
+    @staticmethod
+    def apply_file_operations(operations: List[Dict[str, Any]], workspace_root: Optional[Path] = None) -> Dict[str, List[Dict[str, Any]]]:
+        """Apply write/edit operations safely within workspace_root."""
+        applied: List[Dict[str, Any]] = []
+        failed: List[Dict[str, Any]] = []
+
+        for op in operations:
+            action = str(op.get("action", "")).lower()
+            path = str(op.get("path", "")).strip()
+            if not path:
+                failed.append({"path": "", "action": action, "error": "Missing file path"})
+                continue
+            try:
+                if action == "write":
+                    res = write_workspace_file(path, str(op.get("content", "")), workspace_root=workspace_root)
+                    applied.append({"action": "write", **res})
+                elif action == "edit":
+                    res = edit_workspace_file(
+                        path,
+                        str(op.get("target", "")),
+                        str(op.get("replacement", "")),
+                        workspace_root=workspace_root,
+                    )
+                    applied.append({"action": "edit", **res})
+                else:
+                    failed.append({"path": path, "action": action, "error": f"Unsupported action: {action}"})
+            except (ValueError, FileNotFoundError, OSError) as exc:
+                failed.append({"path": path, "action": action, "error": str(exc)})
+
+        return {"applied": applied, "failed": failed}
+
+    def execute_workspace_task(
+        self,
+        role: str,
+        task_title: str,
+        active_file: Optional[str] = None,
+        model: Optional[str] = None,
+        workspace_root: Optional[Path] = None,
+    ) -> Dict[str, Any]:
+        """Execute a frontend/backend coding task and apply edits directly to workspace_root."""
+        ws = (workspace_root or get_workspace()).resolve()
+        files = list_workspace_files(limit=60, workspace_root=ws)
+        active_context = ""
+        if active_file:
+            try:
+                snippet = read_workspace_file(active_file, max_chars=8000, workspace_root=ws)
+                active_context = f"\n\nACTIVE FILE ({active_file}):\n```\n{snippet}\n```"
+            except (ValueError, FileNotFoundError) as exc:
+                active_context = f"\n\nACTIVE FILE ({active_file}): [unreadable: {exc}]"
+
+        system_prompt = (
+            f"You are a senior {role} engineer editing files in a local workspace. "
+            "Respond ONLY with valid JSON matching: "
+            '{"summary": "short summary", "operations": ['
+            '{"action": "write", "path": "relative/path.ext", "content": "full file content"}, '
+            '{"action": "edit", "path": "relative/path.ext", "target": "exact snippet", "replacement": "new snippet"}'
+            "]}. "
+            "Use relative paths only. Never touch .env, .git, or secret files."
+        )
+        user_prompt = (
+            f"Task: {task_title}\n"
+            f"Workspace files ({len(files)} shown):\n" + "\n".join(f"- {f}" for f in files) + active_context
+        )
+
+        raw = self.call_ai(
+            model=model or DEFAULT_MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.2,
+        )
+
+        try:
+            parsed = self.parse_file_operations(raw)
+        except Exception as exc:
+            return {
+                "success": False,
+                "workspace_path": str(ws),
+                "summary": raw[:400],
+                "applied": [],
+                "failed": [{"path": "", "action": "parse", "error": f"Invalid JSON from model: {exc}"}],
+            }
+
+        outcome = self.apply_file_operations(parsed["operations"], workspace_root=ws)
+        return {
+            "success": len(outcome["failed"]) == 0,
+            "workspace_path": str(ws),
+            "summary": parsed["summary"],
+            "applied": outcome["applied"],
+            "failed": outcome["failed"],
+        }

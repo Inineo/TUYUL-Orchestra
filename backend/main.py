@@ -875,6 +875,47 @@ def set_workspace_api(req: WorkspaceRequest):
     return {"success": True, "workspace_path": str(ws)}
 
 
+class ExecuteWorkspaceTaskRequest(BaseModel):
+    role: str = "frontend"
+    task_title: str
+    active_file: Optional[str] = None
+    model: Optional[str] = None
+    workspace_path: Optional[str] = None
+    task_id: Optional[str] = None
+
+
+@app.post("/api/tasks/execute-workspace")
+def execute_workspace_task_api(req: ExecuteWorkspaceTaskRequest):
+    """Execute a Frontend/Backend task and apply file edits directly to the active workspace."""
+    from services.database import Database
+    from services.workspace import set_workspace
+
+    if req.workspace_path:
+        try:
+            set_workspace(req.workspace_path)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    result = orchestrator.execute_workspace_task(
+        role=req.role,
+        task_title=req.task_title,
+        active_file=req.active_file,
+        model=req.model,
+    )
+
+    if req.task_id and result["applied"]:
+        Database.update_task_status(req.task_id, "completed")
+
+    broadcaster.broadcast_sync("workspace_files_changed", {
+        "role": req.role,
+        "task_id": req.task_id,
+        "workspace_path": result["workspace_path"],
+        "applied": result["applied"],
+        "failed": result["failed"],
+    })
+    return result
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
