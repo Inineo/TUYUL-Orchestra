@@ -1,4 +1,4 @@
-"""Interactive onboarding & .env setup wizard for Kibi Orchestra."""
+"""All-in-one onboarding, dependency installer, and .env setup wizard for Kibi Orchestra."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import getpass
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -121,16 +122,82 @@ def prompt_yes_no(label: str, default: bool = True) -> bool:
     return raw in {"y", "yes", "ya"}
 
 
-def run_wizard(non_interactive: bool = False) -> int:
-    """Execute onboarding wizard and write .env."""
+def find_tool(name: str) -> str | None:
+    """Resolve executable path across platforms."""
+    return shutil.which(name)
+
+
+def run_cmd(cmd: list[str], cwd: Path = ROOT_DIR) -> bool:
+    """Run subprocess command with shell=True on Windows for .cmd/.ps1 wrappers."""
+    try:
+        res = subprocess.run(cmd, cwd=str(cwd), shell=(os.name == "nt"))
+        return res.returncode == 0
+    except OSError as exc:
+        print(f"   [ERR] Gagal menjalankan {' '.join(cmd)}: {exc}", file=sys.stderr)
+        return False
+
+
+def check_and_install_dependencies(non_interactive: bool = False, skip_install: bool = False) -> bool:
+    """Verify system tools and optionally install 9Router, npm, and pip dependencies."""
+    print("\n--- Tahap 1: Cek Tools & Dependencies ---")
+    required = ("node", "npm", "python", "git")
+    missing = [tool for tool in required if not find_tool(tool)]
+    if missing:
+        print(f"[ERR] Tool wajib belum terpasang di PATH: {', '.join(missing)}", file=sys.stderr)
+        return False
+    print("[OK] node, npm, python, git tersedia.")
+
+    if find_tool("gh"):
+        print("[OK] GitHub CLI (gh) tersedia.")
+    else:
+        print("[WARN] GitHub CLI (gh) belum terpasang (opsional, dibutuhkan untuk fitur GitHub Issue/PR).")
+
+    if skip_install:
+        print("[i] --skip-install aktif: melewati instalasi 9Router/npm/pip.")
+        return True
+
+    if not find_tool("9router"):
+        print("[WARN] 9router belum terpasang di PATH.")
+        do_9router = True if non_interactive else prompt_yes_no("Install 9router global (`npm install -g 9router`)?", default=True)
+        if do_9router:
+            if run_cmd(["npm", "install", "-g", "9router"]):
+                print("[OK] 9router berhasil diinstall.")
+            else:
+                print("[WARN] Instalasi 9router gagal; bisa dipasang manual dengan `npm install -g 9router`.")
+    else:
+        print("[OK] 9router sudah terpasang.")
+
+    do_deps = True if non_interactive else prompt_yes_no("Install/update dependency frontend (npm) & backend (pip)?", default=True)
+    if do_deps:
+        print("[*] Menjalankan `npm install`...")
+        if not run_cmd(["npm", "install"]):
+            print("[ERR] `npm install` gagal.", file=sys.stderr)
+            return False
+        req_file = ROOT_DIR / "backend" / "requirements.txt"
+        if req_file.exists():
+            print("[*] Menjalankan `pip install -r backend/requirements.txt`...")
+            if not run_cmd([sys.executable, "-m", "pip", "install", "-r", str(req_file)]):
+                print("[ERR] `pip install` gagal.", file=sys.stderr)
+                return False
+        print("[OK] Semua dependency frontend & backend terpasang.")
+
+    return True
+
+
+def run_wizard(non_interactive: bool = False, skip_install: bool = False) -> int:
+    """Execute full onboarding installer and write .env."""
     if not ENV_EXAMPLE.exists():
         print(f"[ERR] Template tidak ditemukan: {ENV_EXAMPLE}", file=sys.stderr)
         return 1
 
+    print("=== Kibi Orchestra All-in-One Setup ===")
+    if not check_and_install_dependencies(non_interactive=non_interactive, skip_install=skip_install):
+        return 1
+
+    print("\n--- Tahap 2: Konfigurasi Environment (.env) & Obsidian ---")
     existing = parse_env_file(ENV_FILE)
     template_text = ENV_EXAMPLE.read_text(encoding="utf-8")
 
-    print("=== Kibi Orchestra Setup Wizard ===")
     if ENV_FILE.exists():
         print(f"[i] .env ditemukan ({ENV_FILE}); nilai lama dipakai sebagai default.")
 
@@ -141,7 +208,7 @@ def run_wizard(non_interactive: bool = False) -> int:
     if reachable:
         print(f"   [OK] 9Router online ({len(sample_models)}+ model terdeteksi, contoh: {', '.join(sample_models[:3])})")
     else:
-        print(f"   [WARN] 9Router belum merespons di {router_url} (bisa dijalankan nanti).")
+        print(f"   [WARN] 9Router belum merespons di {router_url} (jalankan `9router` di terminal terpisah).")
 
     default_key = existing.get("VITE_9ROUTER_API_KEY", "")
     router_key = default_key if non_interactive else prompt_text("2. 9Router API Key (opsional)", default_key, secret=True)
@@ -180,7 +247,6 @@ def run_wizard(non_interactive: bool = False) -> int:
     ENV_FILE.write_text(render_env_content(template_text, updates, existing), encoding="utf-8")
     print(f"[OK] Konfigurasi tersimpan ke {ENV_FILE}")
 
-    # Siapkan struktur folder Obsidian lokal
     project_dir = obsidian_path / project_name
     for sub in ("plan", "conversation", "docs/features", "docs/postmortems"):
         (project_dir / sub).mkdir(parents=True, exist_ok=True)
@@ -197,7 +263,7 @@ def run_wizard(non_interactive: bool = False) -> int:
 
 
 def run_self_check() -> None:
-    """Verify env parsing, rendering, and path detection without modifying workspace .env."""
+    """Verify env parsing, rendering, tool detection, and path detection without modifying workspace .env."""
     sample_tpl = 'VITE_9ROUTER_URL="http://localhost:20128"\nOBSIDIAN_ANTIGRAVITY_PATH=""\n'
     rendered = render_env_content(
         sample_tpl,
@@ -207,12 +273,14 @@ def run_self_check() -> None:
     assert 'OBSIDIAN_ANTIGRAVITY_PATH="D:/Obsidian/antigravity"' in rendered
     assert 'CUSTOM_FLAG="1"' in rendered
     assert isinstance(detect_obsidian_candidates(), list)
+    assert find_tool("python") is not None
     print("[PASS] setup.py self-check OK")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Kibi Orchestra interactive onboarding setup wizard")
+    parser = argparse.ArgumentParser(description="Kibi Orchestra all-in-one onboarding setup wizard")
     parser.add_argument("--yes", action="store_true", help="Non-interactive mode using detected/default values")
+    parser.add_argument("--skip-install", action="store_true", help="Skip 9Router, npm, and pip installation steps")
     parser.add_argument("--check", action="store_true", help="Run internal self-check without writing .env")
     args = parser.parse_args()
 
@@ -220,4 +288,4 @@ if __name__ == "__main__":
         run_self_check()
         sys.exit(0)
 
-    sys.exit(run_wizard(non_interactive=args.yes))
+    sys.exit(run_wizard(non_interactive=args.yes, skip_install=args.skip_install))
