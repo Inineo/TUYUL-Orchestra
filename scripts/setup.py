@@ -179,6 +179,11 @@ def check_and_install_dependencies(non_interactive: bool = False, skip_install: 
             if not run_cmd([sys.executable, "-m", "pip", "install", "-r", str(req_file)]):
                 print("[ERR] `pip install` gagal.", file=sys.stderr)
                 return False
+        print("[*] Mendaftarkan perintah terminal `kibi-orchestra` (`npm link`)...")
+        if run_cmd(["npm", "link"]):
+            print("[OK] Perintah `kibi-orchestra` aktif di terminal PATH.")
+        else:
+            print("[WARN] `npm link` gagal; Anda tetap bisa menjalankan via `npm run dev`.")
         print("[OK] Semua dependency frontend & backend terpasang.")
 
     return True
@@ -258,7 +263,7 @@ def run_wizard(non_interactive: bool = False, skip_install: bool = False) -> int
         if prompt_yes_no("Jalankan setup visual Obsidian (CSS glow & graph palette)?", default=False):
             subprocess.run([sys.executable, str(vault_script)], check=False)
 
-    print("\nSelesai! Jalankan frontend: `npm run dev` | backend: `python backend/main.py`")
+    print("\nSelesai! Jalankan `kibi-orchestra` di terminal (atau frontend: `npm run dev` | backend: `python backend/main.py`)")
     return 0
 
 

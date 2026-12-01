@@ -197,13 +197,21 @@ CURRENT_PROJECT_NAME=Kibi-Orchestra
 gh auth login
 ```
 
-6. **Start the development server**
+6. **Start the application**
+
+**One-command launcher (after `npm run setup` / `npm link`):**
+```bash
+kibi-orchestra
+```
+Opens http://localhost:4310 automatically (starts both backend and frontend).
+
+**Or run manually in separate terminals:**
 
 **Frontend:**
 ```bash
 npm run dev
 ```
-Open http://localhost:3000
+Open http://localhost:4310
 
 **Backend** (database auto-initializes on first run):
 ```bash
