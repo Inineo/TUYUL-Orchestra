@@ -124,6 +124,11 @@ INTERNAL_*.md
 **/Obsidian*/
 *.obsidian/
 
+# Local Workspace & MCP Config (Sensitive Local Paths)
+.mcp.json
+mcp_config.json
+.workspace.json
+
 # Backup & Archive Files
 *.backup
 *.bak

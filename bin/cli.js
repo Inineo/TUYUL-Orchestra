@@ -40,6 +40,10 @@ function startServices(port, shouldOpen) {
     cwd: ROOT_DIR,
     stdio: "inherit",
     shell: process.platform === "win32",
+    env: {
+      ...process.env,
+      WORKSPACE_PATH: process.env.WORKSPACE_PATH || process.cwd(),
+    },
   });
 
   const frontend = spawn(npmCmd, ["run", "dev", "--", `--port=${port}`], {

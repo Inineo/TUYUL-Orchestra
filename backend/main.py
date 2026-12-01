@@ -845,6 +845,36 @@ def update_task_status_api(task_id: str, status: str = "in_progress"):
     })
     return {"success": True, "task_id": task_id, "status": status}
 
+
+class WorkspaceRequest(BaseModel):
+    workspace_path: str
+
+
+@app.get("/api/workspace")
+def get_workspace_api():
+    """Return active workspace path used by agents for reading/editing project files."""
+    from services.workspace import get_workspace, list_workspace_files
+    ws = get_workspace()
+    return {
+        "success": True,
+        "workspace_path": str(ws),
+        "exists": ws.is_dir(),
+        "sample_files": list_workspace_files(limit=25),
+    }
+
+
+@app.post("/api/workspace")
+def set_workspace_api(req: WorkspaceRequest):
+    """Switch active workspace path (e.g. from AGY MCP bridge or CLI)."""
+    from services.workspace import set_workspace
+    try:
+        ws = set_workspace(req.workspace_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    broadcaster.broadcast_sync("workspace_updated", {"workspace_path": str(ws)})
+    return {"success": True, "workspace_path": str(ws)}
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
