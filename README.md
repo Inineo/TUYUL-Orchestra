@@ -258,6 +258,26 @@ After running `npm run setup` (or `npm link`), you can control the app from any 
 | `kibi-orchestra setup --skip-install` | Configure `.env` & Obsidian only (skip npm/pip/9router install) |
 | `kibi-orchestra --help` | Show CLI usage help |
 
+### Antigravity (AGY) MCP Workspace Bridge
+
+To send prompts directly from AGY chat to Kibi Orchestra PM and let Frontend/Backend agents edit files in your open AGY workspace, register `backend/mcp_server.py` in your AGY MCP config:
+
+```json
+{
+  "mcpServers": {
+    "kibi-orchestra": {
+      "command": "python",
+      "args": ["<path-to-repo>/backend/mcp_server.py"],
+      "env": {
+        "ORCHESTRA_BACKEND_URL": "http://localhost:8000"
+      }
+    }
+  }
+}
+```
+
+Available MCP tools: `send_to_orchestra_pm`, `execute_orchestra_task`, `get_orchestra_workspace`.
+
 ### Creating a Mission
 
 1. Click the **"New Mission"** button in the command center
