@@ -27,6 +27,8 @@ interface OfficeState {
   tasks: Task[];
   events: OfficeEvent[];
   mission: Mission;
+  missions: Mission[];
+  tasksByMission: Record<string, Task[]>;
 
   // UI Selection & Camera
   selectedAgentId: string | null;
@@ -74,6 +76,9 @@ interface OfficeState {
 
   // Mission & Decomposing with Product Manager
   createMissionDecomposed: (goal: string, requirements?: string) => Promise<void>;
+  switchMission: (missionId: string) => Promise<void>;
+  createNewMission: (title: string, description?: string) => void;
+  syncMissionsFromBackend: () => Promise<void>;
 
   // Simulation automation triggers
   stepSimulation: () => void;
@@ -156,6 +161,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   tasks: INITIAL_TASKS,
   events: INITIAL_EVENTS,
   mission: INITIAL_MISSION,
+  missions: [INITIAL_MISSION],
+  tasksByMission: { [INITIAL_MISSION.id]: INITIAL_TASKS },
 
   selectedAgentId: null,
   selectedTaskId: null,
@@ -978,6 +985,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       tasks: INITIAL_TASKS,
       events: INITIAL_EVENTS,
       mission: INITIAL_MISSION,
+  missions: [INITIAL_MISSION],
+  tasksByMission: { [INITIAL_MISSION.id]: INITIAL_TASKS },
       selectedAgentId: null,
       selectedTaskId: null,
       focusedAgentId: null,
@@ -1050,6 +1059,139 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     if (soundEnabled) playSound('alert');
   },
 
+  switchMission: async (missionId: string) => {
+    const { mission, tasks, missions, tasksByMission, addEvent } = get();
+    if (mission.id === missionId) return;
+
+    const savedMap = { ...tasksByMission, [mission.id]: tasks };
+    const savedMissions = missions.map((m) =>
+      m.id === mission.id
+        ? {
+            ...m,
+            tasksTotal: tasks.length,
+            tasksCompleted: tasks.filter((t) => t.status === 'done').length,
+          }
+        : m
+    );
+
+    const target = savedMissions.find((m) => m.id === missionId);
+    if (!target) return;
+
+    let nextTasks = savedMap[missionId];
+    if (!nextTasks) {
+      nextTasks = [];
+      try {
+        const res = await fetch(`/api/missions/${encodeURIComponent(missionId)}`);
+        if (res.ok) {
+          const payload = await res.json();
+          const backendTasks = payload?.mission?.tasks;
+          if (Array.isArray(backendTasks)) {
+            nextTasks = backendTasks.map((bt: Record<string, unknown>, idx: number) => ({
+              id: String(bt.id || `bt-${idx}`),
+              key: `TSK-${idx + 1}`,
+              title: String(bt.title || 'Task'),
+              description: String(bt.description || ''),
+              status: bt.status === 'completed' ? 'done' : bt.status === 'in_progress' ? 'running' : 'pending',
+              priority: (bt.priority as Task['priority']) || 'medium',
+              assignedToAgentId: bt.assigned_to ? String(bt.assigned_to) : null,
+              model: null,
+              progress: bt.status === 'completed' ? 100 : 0,
+              startTime: null,
+              elapsedTime: 0,
+              estimatedTime: 180,
+              tags: [],
+              artifacts: [],
+              subtasks: [],
+            }));
+          }
+        }
+      } catch {
+        // Offline fallback: keep empty task list
+      }
+      savedMap[missionId] = nextTasks;
+    }
+
+    set({
+      mission: target,
+      tasks: nextTasks,
+      missions: savedMissions,
+      tasksByMission: savedMap,
+      selectedTaskId: null,
+    });
+    addEvent({ type: 'message', message: `[MISSION] Beralih ke misi: ${target.title}` });
+  },
+
+  createNewMission: (title: string, description = '') => {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+    const { mission, tasks, missions, tasksByMission, addEvent } = get();
+    const id = `mission-${Date.now().toString(36)}`;
+    const newMission: Mission = {
+      id,
+      title: cleanTitle,
+      description: description.trim() || cleanTitle,
+      status: 'planning',
+      progress: 0,
+      startTime: Date.now(),
+      estimatedTotalSeconds: 600,
+      tasksCompleted: 0,
+      tasksTotal: 0,
+      targetBranch: `intern/${id}`,
+    };
+
+    const updatedMap = { ...tasksByMission, [mission.id]: tasks, [id]: [] };
+    const updatedMissions = [
+      newMission,
+      ...missions.map((m) =>
+        m.id === mission.id
+          ? { ...m, tasksTotal: tasks.length, tasksCompleted: tasks.filter((t) => t.status === 'done').length }
+          : m
+      ),
+    ];
+
+    set({
+      mission: newMission,
+      tasks: [],
+      missions: updatedMissions,
+      tasksByMission: updatedMap,
+      selectedTaskId: null,
+    });
+    addEvent({ type: 'start', message: `[MISSION] Misi baru dibuat: ${cleanTitle}` });
+  },
+
+  syncMissionsFromBackend: async () => {
+    try {
+      const res = await fetch('/api/missions?limit=25');
+      if (!res.ok) return;
+      const data = await res.json();
+      const rows = Array.isArray(data?.missions) ? data.missions : [];
+      if (rows.length === 0) return;
+
+      const { missions } = get();
+      const existingIds = new Set(missions.map((m) => m.id));
+      const additions: Mission[] = rows
+        .filter((r: Record<string, unknown>) => r.id && !existingIds.has(String(r.id)))
+        .map((r: Record<string, unknown>) => ({
+          id: String(r.id),
+          title: String(r.title || r.goal || 'Mission'),
+          description: String(r.goal || ''),
+          status: (r.status as Mission['status']) || 'planning',
+          progress: 0,
+          startTime: Date.now(),
+          estimatedTotalSeconds: 600,
+          tasksCompleted: 0,
+          tasksTotal: 0,
+          targetBranch: `intern/${String(r.id)}`,
+        }));
+
+      if (additions.length > 0) {
+        set((state) => ({ missions: [...state.missions, ...additions] }));
+      }
+    } catch {
+      // Backend offline
+    }
+  },
+
   fetchWorkspace: async () => {
     try {
       const res = await fetch('/api/backend/workspace');
@@ -1074,6 +1216,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         eventSource.onopen = () => {
           set({ isLiveConnected: true });
           get().fetchWorkspace();
+          get().syncMissionsFromBackend();
         };
 
         eventSource.addEventListener('connected', (e: MessageEvent) => {

@@ -40,6 +40,9 @@ export const ShadcnLayout: React.FC<ShadcnLayoutProps> = ({
 
   const {
     mission,
+    missions,
+    switchMission,
+    createNewMission,
     agents,
     tasks,
     simulationRunning,
@@ -203,9 +206,29 @@ export const ShadcnLayout: React.FC<ShadcnLayoutProps> = ({
               {activeWorkspacePath ? activeWorkspacePath.split(/[/\\]/).filter(Boolean).pop() : 'Workspace'}
             </span>
             <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="text-zinc-200 font-medium truncate max-w-xs md:max-w-md">
-              {mission.title}
-            </span>
+            <select
+              aria-label="Pilih Misi Aktif"
+              value={mission.id}
+              onChange={(e) => switchMission(e.target.value)}
+              className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200 font-medium text-xs max-w-[200px] md:max-w-[260px] truncate focus:outline-none focus:border-zinc-600"
+            >
+              {missions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                const title = window.prompt('Nama misi baru:');
+                if (title) createNewMission(title);
+              }}
+              className="px-2 py-1 rounded border border-zinc-800 bg-zinc-950 hover:bg-zinc-900 text-zinc-300 text-[11px]"
+              title="Buat slot misi baru"
+            >
+              + Misi
+            </button>
             <Badge variant="outline" className="hidden sm:inline-flex text-zinc-400">
               {progressPct}% SELESAI
             </Badge>

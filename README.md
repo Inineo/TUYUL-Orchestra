@@ -552,7 +552,7 @@ graph TD
 - [x] Interactive onboarding / setup wizard (`npm run setup` / `python scripts/setup.py` + `kibi-orchestra` CLI)
 - [x] Persistent telemetry history (SQLite `telemetry_events` + Telemetri dashboard)
 - [x] Antigravity (AGY) MCP workspace bridge & file executor (`backend/mcp_server.py`)
-- [ ] Multi-mission support
+- [x] Multi-mission support (mission switcher + isolated task lists per mission)
 - [ ] Team collaboration features
 - [ ] Production deployment & cloud hosting
 
