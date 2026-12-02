@@ -50,6 +50,8 @@ export const ShadcnLayout: React.FC<ShadcnLayoutProps> = ({
     setSoundEnabled,
     resetSimulation,
     setCreateTaskModalOpen,
+    activeWorkspacePath,
+    recentWorkspaceEdits,
   } = useOfficeStore();
 
   const completedCount = tasks.filter((t) => t.status === 'done').length;
@@ -194,7 +196,12 @@ export const ShadcnLayout: React.FC<ShadcnLayoutProps> = ({
         <header className="flex h-14 items-center justify-between border-b border-zinc-800 bg-black px-4 z-20">
           {/* Breadcrumb Navigation */}
           <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="text-zinc-400">Workspace</span>
+            <span
+              className="text-zinc-400 truncate max-w-[140px]"
+              title={activeWorkspacePath || 'Workspace'}
+            >
+              {activeWorkspacePath ? activeWorkspacePath.split(/[/\\]/).filter(Boolean).pop() : 'Workspace'}
+            </span>
             <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
             <span className="text-zinc-200 font-medium truncate max-w-xs md:max-w-md">
               {mission.title}
@@ -202,6 +209,15 @@ export const ShadcnLayout: React.FC<ShadcnLayoutProps> = ({
             <Badge variant="outline" className="hidden sm:inline-flex text-zinc-400">
               {progressPct}% SELESAI
             </Badge>
+            {recentWorkspaceEdits.length > 0 && (
+              <Badge
+                variant="outline"
+                className="hidden md:inline-flex text-sky-400 border-sky-500/30 bg-sky-950/30"
+                title={recentWorkspaceEdits.map((e) => `[${e.timestamp}] ${e.role} (${e.action}): ${e.path}`).join('\n')}
+              >
+                {recentWorkspaceEdits.length} FILE EDITED
+              </Badge>
+            )}
             <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-zinc-800 bg-zinc-950 font-mono text-[10px]">
               <span className={`h-1.5 w-1.5 rounded-full ${useOfficeStore((s) => s.isLiveConnected) ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-600'}`} />
               <span className={useOfficeStore((s) => s.isLiveConnected) ? 'text-emerald-400 font-medium' : 'text-zinc-500'}>

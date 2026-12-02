@@ -82,8 +82,11 @@ interface OfficeState {
   resolveEscalation: () => void;
   injectBugTest: () => void;
 
-  // Real-Time SSE Bridge
+  // Real-Time SSE Bridge & Workspace Sync
   isLiveConnected: boolean;
+  activeWorkspacePath: string | null;
+  recentWorkspaceEdits: Array<{ role: string; path: string; action: string; timestamp: string }>;
+  fetchWorkspace: () => Promise<void>;
   initEventStream: () => () => void;
 }
 
@@ -167,6 +170,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   eventFilter: 'all',
   isCreateTaskModalOpen: false,
   isLiveConnected: false,
+  activeWorkspacePath: null,
+  recentWorkspaceEdits: [],
 
   getStats: () => {
     const { agents, tasks } = get();
@@ -1045,6 +1050,19 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     if (soundEnabled) playSound('alert');
   },
 
+  fetchWorkspace: async () => {
+    try {
+      const res = await fetch('/api/backend/workspace');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.workspace_path) {
+        set({ activeWorkspacePath: data.workspace_path });
+      }
+    } catch {
+      // Backend offline; keep current state
+    }
+  },
+
   initEventStream: () => {
     let eventSource: EventSource | null = null;
     let reconnectTimeout: any = null;
@@ -1055,6 +1073,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
         eventSource.onopen = () => {
           set({ isLiveConnected: true });
+          get().fetchWorkspace();
         };
 
         eventSource.addEventListener('connected', (e: MessageEvent) => {
@@ -1128,6 +1147,45 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
               message: `[LIVE SSE] Task #${data.task_id} selesai. Artefak ringkasan tersimpan.`,
               details: data.summary,
             });
+          } catch {}
+        });
+
+        eventSource.addEventListener('workspace_updated', (e: MessageEvent) => {
+          try {
+            const raw = JSON.parse(e.data);
+            const data = raw.data || raw;
+            if (data.workspace_path) {
+              set({ activeWorkspacePath: data.workspace_path });
+              get().addEvent({
+                type: 'progress',
+                message: `[LIVE SSE] Workspace aktif: ${data.workspace_path}`,
+              });
+            }
+          } catch {}
+        });
+
+        eventSource.addEventListener('workspace_files_changed', (e: MessageEvent) => {
+          try {
+            const raw = JSON.parse(e.data);
+            const data = raw.data || raw;
+            const applied = Array.isArray(data.applied) ? data.applied : [];
+            if (applied.length > 0) {
+              const timestamp = getFormattedTime();
+              const newEdits = applied.map((item: { path?: string; action?: string }) => ({
+                role: data.role || 'agent',
+                path: item.path || '',
+                action: item.action || 'edit',
+                timestamp,
+              }));
+              set((state) => ({
+                recentWorkspaceEdits: [...newEdits, ...state.recentWorkspaceEdits].slice(0, 15),
+              }));
+              get().addEvent({
+                type: 'complete',
+                message: `[LIVE SSE] ${data.role || 'Agent'} mengubah ${applied.length} file di workspace`,
+                details: applied.map((item: { action?: string; path?: string }) => `${item.action}: ${item.path}`).join(', '),
+              });
+            }
           } catch {}
         });
 
