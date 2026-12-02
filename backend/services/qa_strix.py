@@ -34,6 +34,7 @@ class StrixQAService:
             strix_model = active_model
 
         env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
         env["STRIX_LLM"] = strix_model
         env["OPENAI_API_BASE"] = f"{self.ninerouter_url}/v1"
         api_key = env.get("VITE_9ROUTER_API_KEY", "").strip()
@@ -63,12 +64,14 @@ class StrixQAService:
                 env=env,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
                 shell=True
             )
 
-            stdout = res.stdout.strip()
-            stderr = res.stderr.strip()
+            stdout = (res.stdout or "").strip()
+            stderr = (res.stderr or "").strip()
 
             return {
                 "success": res.returncode == 0,
