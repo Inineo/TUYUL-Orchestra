@@ -12,12 +12,20 @@ import {
   TaskStatus,
   WorkforceStats,
 } from '../types/office';
-import {
-  INITIAL_AGENTS,
-  INITIAL_EVENTS,
-  INITIAL_MISSION,
-  INITIAL_TASKS,
-} from '../data/initialData';
+import { INITIAL_AGENTS } from '../data/initialData';
+
+const STANDBY_MISSION: Mission = {
+  id: 'mission-standby',
+  title: 'Standby — Ready for Mission',
+  description: 'Kirim misi dari AGY Chat (MCP) atau tombol + Misi di dashboard.',
+  status: 'planning',
+  progress: 0,
+  startTime: Date.now(),
+  estimatedTotalSeconds: 0,
+  tasksCompleted: 0,
+  tasksTotal: 0,
+  targetBranch: 'main',
+};
 
 export type CameraPreset = 'isometric' | 'topdown' | 'front' | 'agent' | 'free';
 
@@ -163,11 +171,11 @@ export const playSound = (type: 'blip' | 'chime' | 'alert' | 'complete') => {
 
 export const useOfficeStore = create<OfficeState>((set, get) => ({
   agents: INITIAL_AGENTS,
-  tasks: INITIAL_TASKS,
-  events: INITIAL_EVENTS,
-  mission: INITIAL_MISSION,
-  missions: [INITIAL_MISSION],
-  tasksByMission: { [INITIAL_MISSION.id]: INITIAL_TASKS },
+  tasks: [],
+  events: [],
+  mission: STANDBY_MISSION,
+  missions: [STANDBY_MISSION],
+  tasksByMission: { [STANDBY_MISSION.id]: [] },
 
   selectedAgentId: null,
   selectedTaskId: null,
@@ -989,11 +997,11 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   resetSimulation: () => {
     set({
       agents: INITIAL_AGENTS,
-      tasks: INITIAL_TASKS,
-      events: INITIAL_EVENTS,
-      mission: INITIAL_MISSION,
-  missions: [INITIAL_MISSION],
-  tasksByMission: { [INITIAL_MISSION.id]: INITIAL_TASKS },
+      tasks: [],
+      events: [],
+      mission: STANDBY_MISSION,
+      missions: [STANDBY_MISSION],
+      tasksByMission: { [STANDBY_MISSION.id]: [] },
       selectedAgentId: null,
       selectedTaskId: null,
       focusedAgentId: null,
@@ -1192,7 +1200,10 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         }));
 
       if (additions.length > 0) {
-        set((state) => ({ missions: [...state.missions, ...additions] }));
+        set((state) => ({ missions: [...additions, ...state.missions.filter((m) => m.id !== STANDBY_MISSION.id)] }));
+        if (get().mission.id === STANDBY_MISSION.id && get().tasks.length === 0) {
+          await get().switchMission(additions[0].id);
+        }
       }
     } catch {
       // Backend offline
@@ -1277,6 +1288,59 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
             get().addEvent({
               type: 'start',
               message: `[BRIDGE] ${payload.message || 'Live SSE Terhubung'}`,
+            });
+          } catch {}
+        });
+
+        eventSource.addEventListener('mission_created', (e: MessageEvent) => {
+          try {
+            const raw = JSON.parse(e.data);
+            const data = raw.data || raw;
+            const m = data.mission;
+            if (!m?.id) return;
+            const rawTasks = Array.isArray(data.tasks) ? data.tasks : [];
+            const mappedTasks: Task[] = rawTasks.map((t: Record<string, unknown>, idx: number) => {
+              const role = String(t.assignedRole || 'backend').toLowerCase();
+              const matchedAgent = get().agents.find((a) => a.role === role);
+              return {
+                id: String(t.id || `t-${m.id}-${idx + 1}`),
+                key: `TSK-${idx + 1}`,
+                title: String(t.title || 'Task'),
+                description: String(t.acceptanceCriteria || `Estimated: ${t.estimatedMinutes || 20}m`),
+                status: 'pending',
+                priority: 'medium',
+                assignedToAgentId: matchedAgent?.id || null,
+                model: matchedAgent?.model || null,
+                progress: 0,
+                startTime: null,
+                elapsedTime: 0,
+                estimatedTime: Number(t.estimatedMinutes || 20) * 60,
+                tags: [role.toUpperCase()],
+                artifacts: [],
+                subtasks: [],
+              };
+            });
+            const newMission: Mission = {
+              id: String(m.id),
+              title: String(m.title || m.goal || 'Mission'),
+              description: String(m.goal || ''),
+              status: 'planning',
+              progress: 0,
+              startTime: Date.now(),
+              estimatedTotalSeconds: mappedTasks.reduce((acc, t) => acc + t.estimatedTime, 0),
+              tasksCompleted: 0,
+              tasksTotal: mappedTasks.length,
+              targetBranch: String(m.branch || `intern/${m.id}`),
+            };
+            set((state) => ({
+              mission: newMission,
+              tasks: mappedTasks,
+              missions: [newMission, ...state.missions.filter((x) => x.id !== newMission.id && x.id !== STANDBY_MISSION.id)],
+              tasksByMission: { ...state.tasksByMission, [newMission.id]: mappedTasks },
+            }));
+            get().addEvent({
+              type: 'start',
+              message: `[LIVE SSE] Misi baru dari AGY/PM: ${newMission.title} (${mappedTasks.length} tugas)`,
             });
           } catch {}
         });

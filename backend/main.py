@@ -238,47 +238,62 @@ def decompose_mission_api(req: DecomposeRequest):
     mission_id = str(uuid.uuid4())[:8]
 
     # 1. Intern mengisolasi seluruh pekerjaan mission dari main sebelum agent mulai bekerja.
-    intern_service = InternGitSafetyService(Path(__file__).resolve().parent.parent)
+    from services.workspace import get_workspace
+    intern_service = InternGitSafetyService(get_workspace())
     branch_result = intern_service.start_mission_branch(mission_id)
     if not branch_result["success"]:
         raise HTTPException(status_code=409, detail=branch_result["message"])
 
     # 2. Simpan ke SQLite Database
     from services.database import Database
+    mission_title = f"Mission: {req.goal[:40]}"
     Database.create_mission(
         mission_id=mission_id,
-        title=f"Mission: {req.goal[:40]}...",
+        title=mission_title,
         goal=req.goal,
         requirements=[]
     )
+    created_tasks = []
     for idx, t in enumerate(result.get("tasks", [])):
         task_id = f"t-{mission_id}-{idx+1}"
+        role = t.get("assignedRole", "backend")
         Database.create_task(
             task_id=task_id,
             mission_id=mission_id,
             title=t.get("title", ""),
             description=f"Estimated: {t.get('estimatedMinutes', 20)}m",
-            assigned_to=f"agent-{t.get('assignedRole', 'backend')}",
+            assigned_to=f"agent-{role}",
             criteria=t.get("acceptanceCriteria", "")
         )
+        created_tasks.append({**t, "id": task_id})
 
-    # 2. Simpan ke Obsidian Vault
+    # 3. Simpan ke Obsidian Vault
     saved_file = None
     if req.save_to_obsidian:
         saved_path = obsidian_service.save_mission_plan(
             mission_id=mission_id,
             goal=req.goal,
             pm_plan=result.get("plan", ""),
-            tasks=result.get("tasks", [])
+            tasks=created_tasks
         )
         saved_file = str(saved_path)
+
+    broadcaster.broadcast_sync("mission_created", {
+        "mission": {
+            "id": mission_id,
+            "title": mission_title,
+            "goal": req.goal,
+            "branch": branch_result["branch"],
+        },
+        "tasks": created_tasks,
+    })
 
     return {
         "success": True,
         "mission_id": mission_id,
         "branch": branch_result["branch"],
         "plan": result.get("plan", ""),
-        "tasks": result.get("tasks", []),
+        "tasks": created_tasks,
         "obsidian_file": saved_file
     }
 
