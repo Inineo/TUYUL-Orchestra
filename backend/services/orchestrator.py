@@ -22,6 +22,19 @@ class WorkflowOrchestrator:
     def __init__(self):
         self.router_url = NINEROUTER_URL
         self.api_key = NINEROUTER_API_KEY
+        self._cached_live_models: List[str] = []
+
+    def _get_live_models(self) -> List[str]:
+        if self._cached_live_models:
+            return self._cached_live_models
+        try:
+            headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+            resp = requests.get(f"{self.router_url}/v1/models", headers=headers, timeout=3)
+            if resp.status_code == 200:
+                self._cached_live_models = [m["id"] for m in resp.json().get("data", []) if m.get("id")]
+        except Exception:
+            pass
+        return self._cached_live_models
 
     def call_ai(self, model: str, messages: List[Dict[str, str]], temperature: float = 0.7) -> str:
         if not self.api_key:
@@ -33,10 +46,13 @@ class WorkflowOrchestrator:
             "Authorization": f"Bearer {self.api_key}"
         }
 
-        # 9Router combo fallback: jika model alias seperti Architect / Daily tidak terdaftar, pakai Gemini-8_Low
+        # Jika model adalah combo lama yang sudah dihapus, resolve ke model live pertama dari 9Router
         target_model = model or DEFAULT_MODEL
-        if target_model in ["Architect", "Daily", "Coding_Specialist", "Fast", "Reviewer"]:
-            target_model = "Gemini-8_Low"
+        legacy_combos = {"Architect", "Daily", "Coding_Specialist", "Fast", "Reviewer", "Tester"}
+        if target_model in legacy_combos:
+            live = self._get_live_models()
+            if target_model not in live and live:
+                target_model = live[0]
 
         payload = {
             "model": target_model,

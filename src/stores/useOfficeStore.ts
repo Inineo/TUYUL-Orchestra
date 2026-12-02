@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { executeAgentTaskStep, decomposeMissionWithPM } from '../lib/aiClient';
+import {
+  executeAgentTaskStep,
+  decomposeMissionWithPM,
+  fetchAvailableModels,
+  pickLiveModelForRole,
+} from '../lib/aiClient';
 import {
   Agent,
   AgentStatus,
@@ -104,6 +109,7 @@ interface OfficeState {
   setOperatorName: (name: string) => void;
   fetchTaskComments: (taskId: string) => Promise<void>;
   addTaskComment: (taskId: string, message: string) => Promise<void>;
+  syncAgentModelsFrom9Router: (forceAll?: boolean) => Promise<number>;
   fetchWorkspace: () => Promise<void>;
   initEventStream: () => () => void;
 }
@@ -1255,6 +1261,30 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     }
   },
 
+  syncAgentModelsFrom9Router: async (forceAll = false) => {
+    const models = await fetchAvailableModels();
+    const liveIds = models.map((m) => m.id).filter(Boolean);
+    if (liveIds.length === 0) return 0;
+
+    const liveSet = new Set(liveIds);
+    let updatedCount = 0;
+    set((state) => ({
+      agents: state.agents.map((ag) => {
+        if (!forceAll && liveSet.has(ag.model)) return ag;
+        updatedCount += 1;
+        return { ...ag, model: pickLiveModelForRole(ag.role, liveIds) };
+      }),
+    }));
+
+    if (updatedCount > 0) {
+      get().addEvent({
+        type: 'progress',
+        message: `[9ROUTER] Auto-pasang model live ke ${updatedCount} agen (${liveIds.length} model tersedia)`,
+      });
+    }
+    return updatedCount;
+  },
+
   fetchWorkspace: async () => {
     try {
       const res = await fetch('/api/backend/workspace');
@@ -1280,6 +1310,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
           set({ isLiveConnected: true });
           get().fetchWorkspace();
           get().syncMissionsFromBackend();
+          get().syncAgentModelsFrom9Router();
         };
 
         eventSource.addEventListener('connected', (e: MessageEvent) => {

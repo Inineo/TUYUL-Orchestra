@@ -49,7 +49,7 @@ export const ROLE_OPTIONS: { id: AgentRole; label: string; department: AgentDepa
 ];
 
 export const AgentSettingsTab: React.FC = () => {
-  const { agents, updateAgent } = useOfficeStore();
+  const { agents, updateAgent, syncAgentModelsFrom9Router } = useOfficeStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<AgentDepartment | 'all'>('all');
@@ -119,21 +119,14 @@ export const AgentSettingsTab: React.FC = () => {
     setTimeout(() => setSavedNotice(null), 3000);
   };
 
-  const resetAllToDefaults = () => {
-    agents.forEach((ag) => {
-      let defaultModel = 'Daily';
-      if (ag.role === 'product_manager' || ag.department === 'orchestra') defaultModel = 'Architect';
-      else if (ag.role === 'backend') defaultModel = 'Coding_Specialist';
-      else if (ag.role === 'frontend') defaultModel = 'Daily';
-      else if (ag.role === 'intern') defaultModel = 'Fast';
-      else if (ag.role === 'qa') defaultModel = 'Daily';
-      else if (ag.role === 'reviewer') defaultModel = 'Reviewer';
-      else if (ag.role === 'researcher') defaultModel = 'Architect';
-
-      updateAgent(ag.id, { model: defaultModel });
-    });
-    setSavedNotice('Semua model API berhasil dikembalikan ke preset optimal 9Router!');
-    setTimeout(() => setSavedNotice(null), 3000);
+  const resetAllToDefaults = async () => {
+    const updated = await syncAgentModelsFrom9Router(true);
+    setSavedNotice(
+      updated > 0
+        ? `Auto-pasang model live 9Router berhasil untuk ${updated} agen!`
+        : '9Router belum aktif atau tidak ada model live yang tersedia.'
+    );
+    setTimeout(() => setSavedNotice(null), 3500);
   };
 
   const filteredAgents = agents.filter((agent) => {
@@ -174,6 +167,14 @@ export const AgentSettingsTab: React.FC = () => {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
               <span>{availableModels.length > 0 ? `${availableModels.length} Model Aktif` : 'Sinkron 9Router'}</span>
+            </button>
+            <button
+              onClick={resetAllToDefaults}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-950 font-semibold transition cursor-pointer"
+              title="Otomatis pasangkan model live dari 9Router ke semua agen sesuai perannya"
+            >
+              <Zap className="h-3.5 w-3.5" />
+              <span>Auto-Pasang Model Live</span>
             </button>
           </div>
         </div>

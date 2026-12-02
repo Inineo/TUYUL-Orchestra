@@ -91,6 +91,20 @@ export function estimateTokensAndCost(
   };
 }
 
+const LEGACY_COMBOS = new Set(['Architect', 'Daily', 'Coding_Specialist', 'Fast', 'Reviewer', 'Tester']);
+let cachedLiveModelIds: string[] = [];
+
+export function pickLiveModelForRole(role: string, liveModels: string[]): string {
+  if (liveModels.length === 0) return 'openai/gpt-4o-mini';
+  const r = role.toLowerCase();
+  const preferLight = r === 'intern' || r === 'qa' || r === 'researcher';
+  const keywords = preferLight
+    ? ['flash', 'mini', 'haiku', 'lite', 'fast']
+    : ['sonnet', 'pro', 'coder', 'gpt-4', 'gemini', 'claude'];
+  const match = liveModels.find((id) => keywords.some((kw) => id.toLowerCase().includes(kw)));
+  return match || liveModels[0];
+}
+
 /**
  * Mengambil daftar seluruh model yang aktif langsung dari 9Router
  */
@@ -101,7 +115,9 @@ export async function fetchAvailableModels(): Promise<RouterModel[]> {
     const res = await fetch('/api/9router/v1/models', { headers });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
-    return json.data || [];
+    const list: RouterModel[] = json.data || [];
+    cachedLiveModelIds = list.map((m) => m.id).filter(Boolean);
+    return list;
   } catch (err) {
     console.warn('Failed to fetch models from /api/9router/v1/models, fallbacking to presets:', err);
     return [];
@@ -111,7 +127,13 @@ export async function call9RouterChat(
   messages: ChatMessage[],
   options: CompletionOptions = {}
 ): Promise<CompletionResponse> {
-  const model = options.model || 'Daily';
+  if (cachedLiveModelIds.length === 0) {
+    await fetchAvailableModels();
+  }
+  let model = options.model || '';
+  if (!model || (LEGACY_COMBOS.has(model) && !cachedLiveModelIds.includes(model))) {
+    model = cachedLiveModelIds[0] || 'openai/gpt-4o-mini';
+  }
   const temperature = options.temperature ?? 0.7;
   const maxTokens = options.maxTokens ?? 1024;
 
