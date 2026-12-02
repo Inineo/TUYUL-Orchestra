@@ -549,8 +549,9 @@ graph TD
 - [x] Observability & health telemetry
 
 ### Phase 4: Next 🚧
-- [ ] Interactive onboarding / setup wizard (`python scripts/setup.py`)
-- [ ] Persistent telemetry history (currently session-only, in-memory)
+- [x] Interactive onboarding / setup wizard (`npm run setup` / `python scripts/setup.py` + `kibi-orchestra` CLI)
+- [x] Persistent telemetry history (SQLite `telemetry_events` + Telemetri dashboard)
+- [x] Antigravity (AGY) MCP workspace bridge & file executor (`backend/mcp_server.py`)
 - [ ] Multi-mission support
 - [ ] Team collaboration features
 - [ ] Production deployment & cloud hosting
