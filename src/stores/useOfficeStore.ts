@@ -19,6 +19,23 @@ import {
 } from '../types/office';
 import { INITIAL_AGENTS } from '../data/initialData';
 
+const STANDBY_AGENTS: Agent[] = INITIAL_AGENTS.map((a) => ({
+  ...a,
+  status: 'idle',
+  idleActivity: 'standby',
+  locationState: 'at_desk',
+  currentTask: null,
+  currentThought: 'Standby — menunggu misi baru',
+  currentAction: 'Standby di meja kerja',
+  recentOutputs: [],
+  metrics: {
+    ...a.metrics,
+    tasksCompleted: 0,
+    tokensGenerated: 0,
+    toolCallsCount: 0,
+  },
+}));
+
 const STANDBY_MISSION: Mission = {
   id: 'mission-standby',
   title: 'Standby — Ready for Mission',
@@ -176,7 +193,7 @@ export const playSound = (type: 'blip' | 'chime' | 'alert' | 'complete') => {
 };
 
 export const useOfficeStore = create<OfficeState>((set, get) => ({
-  agents: INITIAL_AGENTS,
+  agents: STANDBY_AGENTS,
   tasks: [],
   events: [],
   mission: STANDBY_MISSION,
@@ -1002,7 +1019,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   resetSimulation: () => {
     set({
-      agents: INITIAL_AGENTS,
+      agents: STANDBY_AGENTS,
       tasks: [],
       events: [],
       mission: STANDBY_MISSION,
