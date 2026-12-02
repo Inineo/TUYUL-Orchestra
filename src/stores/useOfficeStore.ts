@@ -91,6 +91,11 @@ interface OfficeState {
   isLiveConnected: boolean;
   activeWorkspacePath: string | null;
   recentWorkspaceEdits: Array<{ role: string; path: string; action: string; timestamp: string }>;
+  operatorName: string;
+  taskComments: Record<string, Array<{ id: string; task_id: string; author: string; message: string; created_at: string }>>;
+  setOperatorName: (name: string) => void;
+  fetchTaskComments: (taskId: string) => Promise<void>;
+  addTaskComment: (taskId: string, message: string) => Promise<void>;
   fetchWorkspace: () => Promise<void>;
   initEventStream: () => () => void;
 }
@@ -179,6 +184,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   isLiveConnected: false,
   activeWorkspacePath: null,
   recentWorkspaceEdits: [],
+  operatorName: (typeof window !== 'undefined' && localStorage.getItem('kibi_operator_name')) || 'Operator',
+  taskComments: {},
 
   getStats: () => {
     const { agents, tasks } = get();
@@ -1192,6 +1199,51 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     }
   },
 
+  setOperatorName: (name: string) => {
+    const clean = name.trim() || 'Operator';
+    if (typeof window !== 'undefined') localStorage.setItem('kibi_operator_name', clean);
+    set({ operatorName: clean });
+  },
+
+  fetchTaskComments: async (taskId: string) => {
+    try {
+      const res = await fetch(`/api/backend/tasks/${encodeURIComponent(taskId)}/comments`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data?.comments)) {
+        set((state) => ({
+          taskComments: { ...state.taskComments, [taskId]: data.comments },
+        }));
+      }
+    } catch {
+      // Backend offline
+    }
+  },
+
+  addTaskComment: async (taskId: string, message: string) => {
+    const text = message.trim();
+    if (!text) return;
+    const author = get().operatorName || 'Operator';
+    try {
+      const res = await fetch(`/api/backend/tasks/${encodeURIComponent(taskId)}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ author, message: text }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.comment) {
+        set((state) => {
+          const prev = state.taskComments[taskId] || [];
+          if (prev.some((c) => c.id === data.comment.id)) return state;
+          return { taskComments: { ...state.taskComments, [taskId]: [...prev, data.comment] } };
+        });
+      }
+    } catch {
+      // Backend offline
+    }
+  },
+
   fetchWorkspace: async () => {
     try {
       const res = await fetch('/api/backend/workspace');
@@ -1290,6 +1342,27 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
               message: `[LIVE SSE] Task #${data.task_id} selesai. Artefak ringkasan tersimpan.`,
               details: data.summary,
             });
+          } catch {}
+        });
+
+        eventSource.addEventListener('task_comment_added', (e: MessageEvent) => {
+          try {
+            const raw = JSON.parse(e.data);
+            const comment = raw.data || raw;
+            if (comment?.task_id && comment?.id) {
+              set((state) => {
+                const prev = state.taskComments[comment.task_id] || [];
+                if (prev.some((c) => c.id === comment.id)) return state;
+                return {
+                  taskComments: { ...state.taskComments, [comment.task_id]: [...prev, comment] },
+                };
+              });
+              get().addEvent({
+                type: 'message',
+                message: `[COLLAB] ${comment.author} mengomentari task #${comment.task_id}`,
+                details: comment.message,
+              });
+            }
           } catch {}
         });
 

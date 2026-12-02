@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useOfficeStore } from '../../stores/useOfficeStore';
 import { TaskStatus } from '../../types/office';
 import {
@@ -12,6 +12,8 @@ import {
   Tag,
   ArrowRight,
   ExternalLink,
+  MessageSquare,
+  Send,
 } from 'lucide-react';
 
 export const TaskDetailModal: React.FC = () => {
@@ -23,10 +25,24 @@ export const TaskDetailModal: React.FC = () => {
     moveTask,
     focusAgent,
     selectAgent,
+    operatorName,
+    setOperatorName,
+    taskComments,
+    fetchTaskComments,
+    addTaskComment,
   } = useOfficeStore();
 
+  const [commentText, setCommentText] = useState('');
   const task = tasks.find((t) => t.id === selectedTaskId);
+
+  useEffect(() => {
+    if (task?.id) {
+      fetchTaskComments(task.id);
+    }
+  }, [task?.id, fetchTaskComments]);
+
   if (!task) return null;
+  const comments = taskComments[task.id] || [];
 
   const assignedAgent = agents.find((a) => a.id === task.assignedToAgentId);
 
@@ -293,6 +309,62 @@ export const TaskDetailModal: React.FC = () => {
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Team Collaboration Comments */}
+          <div className="bg-zinc-900/40 border border-zinc-800 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] uppercase tracking-wide text-zinc-500 font-medium flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5" />
+                Team Collaboration ({comments.length})
+              </span>
+              <input
+                type="text"
+                value={operatorName}
+                onChange={(e) => setOperatorName(e.target.value)}
+                placeholder="Nama Anda"
+                className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-zinc-300 w-32 focus:outline-none focus:border-zinc-600"
+                title="Nama pengirim komentar"
+              />
+            </div>
+
+            {comments.length > 0 && (
+              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                {comments.map((c) => (
+                  <div key={c.id} className="bg-zinc-950/70 border border-zinc-800/80 rounded-md p-2 text-xs">
+                    <div className="flex items-center justify-between text-[10px] text-zinc-500 mb-0.5">
+                      <span className="text-zinc-300 font-semibold">{c.author}</span>
+                      <span>{c.created_at}</span>
+                    </div>
+                    <p className="text-zinc-200 whitespace-pre-wrap">{c.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!commentText.trim()) return;
+                await addTaskComment(task.id, commentText);
+                setCommentText('');
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Tulis catatan atau feedback tim..."
+                className="flex-1 bg-zinc-950 border border-zinc-800 rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-zinc-600"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded-md bg-zinc-100 hover:bg-zinc-200 text-zinc-950 text-xs font-medium flex items-center gap-1 cursor-pointer"
+              >
+                <Send className="w-3 h-3" /> Kirim
+              </button>
+            </form>
           </div>
         </div>
       </div>

@@ -553,7 +553,7 @@ graph TD
 - [x] Persistent telemetry history (SQLite `telemetry_events` + Telemetri dashboard)
 - [x] Antigravity (AGY) MCP workspace bridge & file executor (`backend/mcp_server.py`)
 - [x] Multi-mission support (mission switcher + isolated task lists per mission)
-- [ ] Team collaboration features
+- [x] Team collaboration features (real-time SSE task comments persisted in SQLite)
 - [ ] Production deployment & cloud hosting
 
 ---

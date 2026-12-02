@@ -106,6 +106,18 @@ class Database:
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_created ON telemetry_events (created_at)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_model ON telemetry_events (model)")
 
+            # 7. Tabel Task Comments (Team Collaboration)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS task_comments (
+                id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL,
+                author TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_task_comments_task ON task_comments (task_id)")
+
             conn.commit()
 
     # --- CRUD Missions ---
@@ -377,6 +389,38 @@ class Database:
             deleted = cursor.rowcount
             conn.commit()
         return deleted
+
+    # --- CRUD Task Comments (Team Collaboration) ---
+    @classmethod
+    def add_task_comment(cls, comment_id: str, task_id: str, author: str, message: str) -> Dict[str, Any]:
+        with cls.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                INSERT INTO task_comments (id, task_id, author, message)
+                VALUES (?, ?, ?, ?)
+                """,
+                (comment_id, task_id, author, message),
+            )
+            conn.commit()
+            cursor.execute("SELECT * FROM task_comments WHERE id = ?", (comment_id,))
+            row = cursor.fetchone()
+        return dict(row) if row else {"id": comment_id, "task_id": task_id, "author": author, "message": message}
+
+    @classmethod
+    def list_task_comments(cls, task_id: str, limit: int = 100) -> List[Dict[str, Any]]:
+        with cls.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT * FROM task_comments
+                WHERE task_id = ?
+                ORDER BY created_at ASC
+                LIMIT ?
+                """,
+                (task_id, limit),
+            )
+            return [dict(r) for r in cursor.fetchall()]
 
 # Inisialisasi DB saat modul di-load
 Database.init_db()

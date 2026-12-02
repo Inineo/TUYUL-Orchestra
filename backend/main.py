@@ -846,6 +846,34 @@ def update_task_status_api(task_id: str, status: str = "in_progress"):
     return {"success": True, "task_id": task_id, "status": status}
 
 
+class TaskCommentRequest(BaseModel):
+    author: str = Field(default="Operator", min_length=1, max_length=64)
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+@app.get("/api/tasks/{task_id}/comments")
+def list_task_comments_api(task_id: str):
+    """Ambil daftar komentar kolaborasi tim untuk suatu task."""
+    from services.database import Database
+    comments = Database.list_task_comments(task_id)
+    return {"success": True, "task_id": task_id, "comments": comments}
+
+
+@app.post("/api/tasks/{task_id}/comments")
+def add_task_comment_api(task_id: str, req: TaskCommentRequest):
+    """Simpan komentar tim ke SQLite dan broadcast real-time via SSE."""
+    import uuid
+    from services.database import Database
+    comment = Database.add_task_comment(
+        comment_id=str(uuid.uuid4())[:8],
+        task_id=task_id,
+        author=req.author.strip(),
+        message=req.message.strip(),
+    )
+    broadcaster.broadcast_sync("task_comment_added", comment)
+    return {"success": True, "comment": comment}
+
+
 class WorkspaceRequest(BaseModel):
     workspace_path: str
 
