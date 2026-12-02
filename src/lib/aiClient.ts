@@ -96,7 +96,9 @@ export function estimateTokensAndCost(
  */
 export async function fetchAvailableModels(): Promise<RouterModel[]> {
   try {
-    const res = await fetch('/api/9router/v1/models');
+    const apiKey = import.meta.env.VITE_9ROUTER_API_KEY;
+    const headers: Record<string, string> = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+    const res = await fetch('/api/9router/v1/models', { headers });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     return json.data || [];
@@ -117,11 +119,17 @@ export async function call9RouterChat(
   const startedAt = performance.now();
 
   try {
+    const apiKey = import.meta.env.VITE_9ROUTER_API_KEY;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (apiKey) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+
     const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify({
         model,
         messages,

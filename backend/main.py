@@ -238,11 +238,11 @@ def decompose_mission_api(req: DecomposeRequest):
     mission_id = str(uuid.uuid4())[:8]
 
     # 1. Intern mengisolasi seluruh pekerjaan mission dari main sebelum agent mulai bekerja.
+    # Jika working tree dirty atau bukan repo git, tetap lanjutkan misi pada branch aktif agar tidak memblokir UI/MCP.
     from services.workspace import get_workspace
     intern_service = InternGitSafetyService(get_workspace())
     branch_result = intern_service.start_mission_branch(mission_id)
-    if not branch_result["success"]:
-        raise HTTPException(status_code=409, detail=branch_result["message"])
+    active_branch = branch_result.get("branch", "main") if branch_result.get("success") else "main"
 
     # 2. Simpan ke SQLite Database
     from services.database import Database
@@ -283,7 +283,7 @@ def decompose_mission_api(req: DecomposeRequest):
             "id": mission_id,
             "title": mission_title,
             "goal": req.goal,
-            "branch": branch_result["branch"],
+            "branch": active_branch,
         },
         "tasks": created_tasks,
     })
@@ -291,7 +291,8 @@ def decompose_mission_api(req: DecomposeRequest):
     return {
         "success": True,
         "mission_id": mission_id,
-        "branch": branch_result["branch"],
+        "branch": active_branch,
+        "branch_warning": None if branch_result.get("success") else branch_result.get("message"),
         "plan": result.get("plan", ""),
         "tasks": created_tasks,
         "obsidian_file": saved_file
