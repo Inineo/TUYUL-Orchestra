@@ -20,6 +20,17 @@
 
 **TUYUL** (**T**ask **U**nified **Y**ield & **U**tility **L**ayer) **Orchestra** is not just another AI chatbot — it's a **complete autonomous AI workforce coordination system** that simulates a real software development office in stunning 3D. Watch as specialized AI agents with different roles, authorities, and capabilities collaborate to complete complex tasks — complete with parallel execution, 9Router cost prediction, GitHub issue tracking, Strix security scanning, and Obsidian knowledge research.
 
+## 📸 Demo
+
+### 3D Virtual Office
+![3D Virtual Office](docs/images/demo-3d-office.jpg)
+
+### Model & Agent Configuration
+![Model & Agent Configuration](docs/images/demo-agents.png)
+
+### Kanban Task Board
+![Kanban Task Board](docs/images/demo-kanban.png)
+
 ### 🎯 Core Concept
 
 **Traditional AI Agents**: Single AI model answering questions  
